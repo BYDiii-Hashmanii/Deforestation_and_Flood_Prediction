@@ -1,0 +1,42 @@
+{
+ "train": [
+  "chitral_2015_22.pkl",
+  "chitral_2015_32.pkl",
+  "chitral_2015_33.pkl",
+  "chitral_2015_4.pkl",
+  "chitral_2015_7.pkl",
+  "haripur_2015_51.pkl",
+  "haripur_2015_55.pkl",
+  "kohistan_2015_106.pkl",
+  "kohistan_2015_115.pkl",
+  "kohistan_2015_131.pkl",
+  "kohistan_2015_2.pkl",
+  "kohistan_2015_41.pkl",
+  "kohistan_2015_5.pkl",
+  "kohistan_2015_99.pkl",
+  "lower_dir_2015_3.pkl",
+  "shangla_2015_18.pkl",
+  "shangla_2015_5.pkl",
+  "swat_2015_131.pkl",
+  "swat_2015_59.pkl",
+  "tor_ghar_2015_6.pkl",
+  "tor_ghar_2015_8.pkl",
+  "upper_dir_2015_21.pkl",
+  "upper_dir_2015_63.pkl"
+ ],
+ "val": [
+  "abbottabad_2015_7.pkl",
+  "haripur_2015_16.pkl",
+  "kohistan_2015_19.pkl",
+  "mansehra_2015_49.pkl"
+ ],
+ "test": [
+  "abbottabad_2015_12.pkl",
+  "chitral_2015_19.pkl",
+  "haripur_2015_11.pkl",
+  "kohistan_2015_46.pkl",
+  "mansehra_2015_11.pkl",
+  "shangla_2015_7.pkl",
+  "upper_dir_2015_64.pkl"
+ ]
+}

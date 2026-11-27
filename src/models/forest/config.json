@@ -1,0 +1,14 @@
+{
+ "architecture": "U-Net",
+ "encoder": "resnet34 (ImageNet init)",
+ "in_channels": 15,
+ "features": "B1-B11 + NDVI, NDWI, NBR, NDBI",
+ "loss": "CE + Dice (NoData ignored)",
+ "optimizer": "AdamW lr 5e-4 OneCycle",
+ "epochs": 80,
+ "iters_per_epoch": 25,
+ "batch": 16,
+ "crop": 128,
+ "best_val_mIoU": 0.4491562180531767,
+ "seed": 42
+}

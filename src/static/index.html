@@ -1,0 +1,187 @@
+<!-- <!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forest & Flood Intelligence – Test GUI</title>
+<style>
+:root{--bg:#f6f8f7;--card:#fff;--tx:#1b2b22;--mu:#66756d;--ac:#14532d;--bd:#d9e2dc;--bad:#b42318;--ok:#14532d}
+@media(prefers-color-scheme:dark){:root{--bg:#101613;--card:#18211c;--tx:#e6efe9;--mu:#93a39a;--ac:#4ade80;--bd:#2a3830;--bad:#f97066;--ok:#4ade80}}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{padding:14px 20px;background:var(--ac);color:#fff}header h1{margin:0;font-size:18px}
+@media(prefers-color-scheme:dark){header{color:#0b1a10}}
+nav{display:flex;gap:6px;padding:10px 20px;flex-wrap:wrap}
+nav button{padding:8px 14px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:8px;cursor:pointer}
+nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+@media(prefers-color-scheme:dark){nav button.on{color:#0b1a10}}
+main{padding:0 20px 30px;max-width:1200px;margin:auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+label{font-size:12px;color:var(--mu);display:block}
+input,select{width:100%;padding:6px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--tx)}
+.run{margin-top:12px;padding:9px 18px;border:0;border-radius:8px;background:var(--ac);color:#fff;cursor:pointer;font-size:15px}
+@media(prefers-color-scheme:dark){.run{color:#0b1a10}}
+.kpis{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}.kpi{flex:1 1 140px;border:1px solid var(--bd);border-radius:8px;padding:10px}
+.kpi b{display:block;font-size:22px}.kpi span{color:var(--mu);font-size:12px}
+.tw{overflow-x:auto;max-height:420px}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+.imgs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.imgs img{width:100%;image-rendering:pixelated;border:1px solid var(--bd);border-radius:6px}
+.miss{color:var(--bad);font-weight:600}.err{color:var(--bad)}.hide{display:none}.mu{color:var(--mu)}
+</style></head><body>
+<header><h1>🌲🌊 Forest & Flood Intelligence – Test GUI</h1></header>
+<nav><button class="on" data-t="flood">Flood</button><button data-t="forest">Forest</button><button data-t="status">Status</button></nav>
+<main>
+<section id="flood" class="tab">
+ <div class="card"><h3>Manual single point</h3><div class="grid" id="form"></div></div>
+ <div class="card"><h3>Or upload CSV</h3>
+  <input type="file" id="fcsv" accept=".csv"> <p class="mu">If a file is chosen it is used instead of the manual point. A <code>date</code> column auto-creates year/month/day/day_of_year/month_sin/month_cos. Blank, <code>Missing</code> or <code>NoData</code> cells are flagged. <a href="/api/flood/template">Download template</a></p>
+  <label>Flood threshold: <b id="thv">0.50</b></label><input type="range" id="th" min="0.05" max="0.95" step="0.01" value="0.5">
+  <button class="run" id="frun">Run flood model</button></div>
+ <div id="fout"></div>
+</section>
+<section id="forest" class="tab hide">
+ <div class="card"><h3>Upload a satellite patch (.pkl)</h3>
+  <input type="file" id="pkl" accept=".pkl">
+  <div class="grid" style="margin-top:10px">
+   <div><label>Threshold</label><input id="gth" type="number" step="0.01" value="0.36"></div>
+   <div><label>Texture feature order (try each, compare forest %)</label>
+    <select id="ord"><option value="band_win_stat">band → window → stat</option><option value="stat_win_band">stat → window → band</option><option value="win_stat_band">window → stat → band</option></select></div></div>
+  <button class="run" id="grun">Run forest model</button></div>
+ <div id="gout"></div>
+</section>
+<section id="status" class="tab hide"><div class="card" id="sout">Loading…</div></section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+async function api(p,o){const r=await fetch(p,o);const j=await r.json().catch(()=>({error:r.statusText}));if(!r.ok)throw new Error(j.error+(j.detail?" "+JSON.stringify(j.detail):""));return j}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+ document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+ document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("hide",t.id!==b.dataset.t));});
+$("#th").oninput=e=>$("#thv").textContent=(+e.target.value).toFixed(2);
+const DEF={latitude:34.0,longitude:72.5,dw_built:0.05,dw_crops:0.3,dw_grass:0.2,dw_trees:0.3,dw_water:0.05,elevation:400,hand:5,rain_14d:40,rain_1d:5,rain_30d:80,rain_3d:15,rain_7d:30,rain_prev7d:10,runoff_7d_mm:8,slope:3,soil_moist_l1:0.3,soil_moist_l2:0.3,upstream_area_km2:50,water_occurrence:20};
+const DERIVED=["year","month","day","day_of_year","month_sin","month_cos"];
+function table(cols,rows){return `<div class="tw"><table><tr>${cols.map(c=>`<th>${c}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(v=>`<td class="${v==="Missing"?"miss":""}">${v}</td>`).join("")}</tr>`).join("")}</table></div>`}
+const kpi=(v,l)=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
+
+$("#frun").onclick=async()=>{
+ const fd=new FormData();fd.append("threshold",$("#th").value);
+ if($("#fcsv").files[0])fd.append("file",$("#fcsv").files[0]);
+ else{const row={date:$("#f_date").value};for(const k in DEF)row[k]=$("#f_"+k).value;fd.append("rows_json",JSON.stringify([row]));}
+ $("#fout").innerHTML='<p class="mu">Running…</p>';
+ try{const j=await api("/api/flood/predict",{method:"POST",body:fd});
+  $("#fout").innerHTML=`<div class="card"><div class="kpis">${kpi(j.n,"rows")}${kpi(j.flood_count,"predicted flood")}${kpi((100*j.flood_count/j.n).toFixed(1)+"%","flood share")}${kpi(j.mean_prob.toFixed(3),"mean probability")}${kpi(j.rows_with_missing,"rows with missing data")}</div>${table(j.columns,j.rows)}</div>`;
+ }catch(e){$("#fout").innerHTML=`<p class="err">${e.message}</p>`}};
+
+$("#grun").onclick=async()=>{
+ const f=$("#pkl").files[0];if(!f)return alert("Choose a .pkl patch first");
+ const fd=new FormData();fd.append("file",f);fd.append("threshold",$("#gth").value);fd.append("order",$("#ord").value);
+ $("#gout").innerHTML='<p class="mu">Running… (large patches can take a few seconds)</p>';
+ try{const j=await api("/api/forest/predict",{method:"POST",body:fd});
+  $("#gout").innerHTML=`<div class="card"><div class="kpis">${kpi(j.district,"district")}${kpi(j.forest_pct+"%","forest cover")}${kpi(j.size.join("×"),"patch size")}${kpi(j.nodata_pixels,"NoData pixels")}${j.iou_vs_mask_in_file!=null?kpi(j.iou_vs_mask_in_file,"IoU vs mask in file"):""}</div>
+  <div class="imgs"><div><label>Input (B4,B3,B2)</label><img src="${j.image}"></div><div><label>Predicted mask (green = forest, dark grey = NoData)</label><img src="${j.mask}"></div><div><label>Overlay</label><img src="${j.overlay}"></div></div></div>`;
+ }catch(e){$("#gout").innerHTML=`<p class="err">${e.message}</p>`}};
+
+(async()=>{
+ const f=$("#form");
+ f.innerHTML=`<div><label>date</label><input type="date" id="f_date" value="2022-08-15"></div>`+Object.keys(DEF).map(k=>`<div><label>${k}</label><input type="number" step="any" id="f_${k}" value="${DEF[k]}"></div>`).join("");
+ try{const h=await api("/api/health");
+  $("#sout").innerHTML=`<p>Flood model: <b class="${h.flood_loaded?"":"err"}">${h.flood_loaded?"loaded ✔":"NOT loaded"}</b></p><p>Forest model: <b class="${h.forest_loaded?"":"err"}">${h.forest_loaded?"loaded ✔":"NOT loaded"}</b></p>${Object.keys(h.errors).length?`<pre class="err">${JSON.stringify(h.errors,null,1)}</pre>`:""}<p class="mu">Flood model features (${h.flood_cols.length}): ${h.flood_cols.join(", ")}</p>`;
+ }catch(e){$("#sout").innerHTML=`<p class="err">${e.message}</p>`}
+})();
+</script></body></html> -->
+
+
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forest & Flood Intelligence – Test GUI</title>
+<style>
+:root{--bg:#f6f8f7;--card:#fff;--tx:#1b2b22;--mu:#66756d;--ac:#14532d;--bd:#d9e2dc;--bad:#b42318;--ok:#14532d}
+@media(prefers-color-scheme:dark){:root{--bg:#101613;--card:#18211c;--tx:#e6efe9;--mu:#93a39a;--ac:#4ade80;--bd:#2a3830;--bad:#f97066;--ok:#4ade80}}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{padding:14px 20px;background:var(--ac);color:#fff}header h1{margin:0;font-size:18px}
+@media(prefers-color-scheme:dark){header{color:#0b1a10}}
+nav{display:flex;gap:6px;padding:10px 20px;flex-wrap:wrap}
+nav button{padding:8px 14px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:8px;cursor:pointer}
+nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+@media(prefers-color-scheme:dark){nav button.on{color:#0b1a10}}
+main{padding:0 20px 30px;max-width:1200px;margin:auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+label{font-size:12px;color:var(--mu);display:block}
+input,select{width:100%;padding:6px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--tx)}
+.run{margin-top:12px;padding:9px 18px;border:0;border-radius:8px;background:var(--ac);color:#fff;cursor:pointer;font-size:15px}
+@media(prefers-color-scheme:dark){.run{color:#0b1a10}}
+.kpis{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}.kpi{flex:1 1 140px;border:1px solid var(--bd);border-radius:8px;padding:10px}
+.kpi b{display:block;font-size:22px}.kpi span{color:var(--mu);font-size:12px}
+.tw{overflow-x:auto;max-height:420px}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+.imgs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.imgs img{width:100%;image-rendering:pixelated;border:1px solid var(--bd);border-radius:6px}
+.miss{color:var(--bad);font-weight:600}.err{color:var(--bad)}.hide{display:none}.mu{color:var(--mu)}
+</style></head><body>
+<header><h1>🌲🌊 Forest & Flood Intelligence – Test GUI</h1></header>
+<nav><button class="on" data-t="flood">Flood</button><button data-t="forest">Forest</button><button data-t="status">Status</button></nav>
+<main>
+<section id="flood" class="tab">
+ <div class="card"><h3>Manual single point</h3><div class="grid" id="form"></div></div>
+ <div class="card"><h3>Or upload CSV</h3>
+  <input type="file" id="fcsv" accept=".csv"> <p class="mu">If a file is chosen it is used instead of the manual point. A <code>date</code> column auto-creates year/month/day/day_of_year/month_sin/month_cos. Blank, <code>Missing</code> or <code>NoData</code> cells are flagged. <a href="/api/flood/template">Download template</a></p>
+  <label>Flood threshold: <b id="thv">0.50</b></label><input type="range" id="th" min="0.05" max="0.95" step="0.01" value="0.5">
+  <button class="run" id="frun">Run flood model</button></div>
+ <div id="fout"></div>
+</section>
+<section id="forest" class="tab hide">
+ <div class="card"><h3>Upload a satellite patch (.pkl)</h3>
+  <input type="file" id="pkl" accept=".pkl">
+  <div class="grid" style="margin-top:10px">
+   <div><label>Threshold</label><input id="gth" type="number" step="0.01" value="0.36"></div></div>
+  <button class="run" id="grun">Run forest model</button></div>
+ <div id="gout"></div>
+</section>
+<section id="status" class="tab hide"><div class="card" id="sout">Loading…</div></section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+async function api(p,o){const r=await fetch(p,o);const j=await r.json().catch(()=>({error:r.statusText}));if(!r.ok)throw new Error(j.error+(j.detail?" "+JSON.stringify(j.detail):""));return j}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+ document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+ document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("hide",t.id!==b.dataset.t));});
+$("#th").oninput=e=>$("#thv").textContent=(+e.target.value).toFixed(2);
+const DEF={latitude:34.0,longitude:72.5,dw_built:0.05,dw_crops:0.3,dw_grass:0.2,dw_trees:0.3,dw_water:0.05,elevation:400,hand:5,rain_14d:40,rain_1d:5,rain_30d:80,rain_3d:15,rain_7d:30,rain_prev7d:10,runoff_7d_mm:8,slope:3,soil_moist_l1:0.3,soil_moist_l2:0.3,upstream_area_km2:50,water_occurrence:20};
+const DERIVED=["year","month","day","day_of_year","month_sin","month_cos"];
+function table(cols,rows){return `<div class="tw"><table><tr>${cols.map(c=>`<th>${c}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(v=>`<td class="${v==="Missing"?"miss":""}">${v}</td>`).join("")}</tr>`).join("")}</table></div>`}
+const kpi=(v,l)=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
+
+$("#frun").onclick=async()=>{
+ const fd=new FormData();fd.append("threshold",$("#th").value);
+ if($("#fcsv").files[0])fd.append("file",$("#fcsv").files[0]);
+ else{const row={date:$("#f_date").value};for(const k in DEF)row[k]=$("#f_"+k).value;fd.append("rows_json",JSON.stringify([row]));}
+ $("#fout").innerHTML='<p class="mu">Running…</p>';
+ try{const j=await api("/api/flood/predict",{method:"POST",body:fd});window.lastFlood=j;
+  $("#fout").innerHTML=`<div class="card"><div class="kpis">${kpi(j.n,"rows")}${kpi(j.flood_count,"predicted flood")}${kpi((100*j.flood_count/j.n).toFixed(1)+"%","flood share")}${kpi(j.mean_prob.toFixed(3),"mean probability")}${kpi(j.rows_with_missing,"rows with missing data")}</div><p><button class="run" onclick="saveFlood()">💾 Save results (CSV)</button> <span class="mu">table shows the first 500 of ${j.n} rows; the file has all of them</span></p>${table(j.columns,j.rows.slice(0,500))}</div>`;
+ }catch(e){$("#fout").innerHTML=`<p class="err">${e.message}</p>`}};
+
+$("#grun").onclick=async()=>{
+ const f=$("#pkl").files[0];if(!f)return alert("Choose a .pkl patch first");
+ const fd=new FormData();fd.append("file",f);fd.append("threshold",$("#gth").value);
+ $("#gout").innerHTML='<p class="mu">Running… (large patches can take a few seconds)</p>';
+ try{const j=await api("/api/forest/predict",{method:"POST",body:fd});window.lastForest=j;
+  $("#gout").innerHTML=`<div class="card"><div class="kpis">${kpi(j.district,"district")}${kpi(j.forest_pct+"%","forest cover")}${kpi(j.size.join("×"),"patch size")}${kpi(j.nodata_pixels,"NoData pixels")}${j.forest_iou!=null?kpi(j.ref_forest_pct+"%","reference forest")+kpi(j.forest_iou,"forest IoU")+kpi(j.mIoU,"mIoU")+kpi(j.accuracy,"accuracy"):""}</div>
+  <div class="imgs"><div><label>Input (B4,B3,B2)</label><img src="${j.image}"></div><div><label>Predicted mask (green = forest, dark grey = NoData)</label><img src="${j.mask}"></div><div><label>Overlay</label><img src="${j.overlay}"></div></div><p><button class="run" onclick="saveForest('mask')">💾 Mask PNG</button> <button class="run" onclick="saveForest('overlay')">💾 Overlay PNG</button> <button class="run" onclick="saveForest('csv')">💾 Stats CSV</button></p></div>`;
+ }catch(e){$("#gout").innerHTML=`<p class="err">${e.message}</p>`}};
+
+function dl(href,name){const a=document.createElement("a");a.href=href;a.download=name;document.body.appendChild(a);a.click();a.remove()}
+function saveCSV(rows,name){const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+ const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(",")).join("\n")],{type:"text/csv"}));dl(url,name);setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function saveFlood(){const j=window.lastFlood;if(j)saveCSV([j.columns,...j.rows],"flood_predictions.csv")}
+function saveForest(k){const j=window.lastForest;if(!j)return;const b=j.filename.replace(/\.pkl$/,"");
+ if(k==="csv")saveCSV([["metric","value"],...Object.entries(j).filter(([a,v])=>!["image","mask","overlay"].includes(a)).map(([a,v])=>[a,Array.isArray(v)?v.join("x"):v])],b+"_stats.csv");
+ else dl(j[k],b+"_"+k+".png")}
+(async()=>{
+ const f=$("#form");
+ f.innerHTML=`<div><label>date</label><input type="date" id="f_date" value="2022-08-15"></div>`+Object.keys(DEF).map(k=>`<div><label>${k}</label><input type="number" step="any" id="f_${k}" value="${DEF[k]}"></div>`).join("");
+ try{const h=await api("/api/health");
+  $("#sout").innerHTML=`<p>Flood model: <b class="${h.flood_loaded?"":"err"}">${h.flood_loaded?"loaded ✔":"NOT loaded"}</b></p><p>Forest model: <b class="${h.forest_loaded?"":"err"}">${h.forest_loaded?"loaded ✔":"NOT loaded"}</b></p>${Object.keys(h.errors).length?`<pre class="err">${JSON.stringify(h.errors,null,1)}</pre>`:""}<p class="mu">Flood model features (${h.flood_cols.length}): ${h.flood_cols.join(", ")}</p>`;
+ }catch(e){$("#sout").innerHTML=`<p class="err">${e.message}</p>`}
+})();
+</script></body></html>

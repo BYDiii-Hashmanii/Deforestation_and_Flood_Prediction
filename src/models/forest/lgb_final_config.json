@@ -1,0 +1,4 @@
+{
+ "threshold": 0.3600000000000001,
+ "features": "B1-B11 + NDVI, NDWI, NBR, NDBI + 5x5 and 15x15 mean/std of B4, B5, B6, NDVI, NDWI (35 total)"
+}

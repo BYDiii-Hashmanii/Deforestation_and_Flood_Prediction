@@ -1,0 +1,18 @@
+[project]
+name = "python-competetion"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.162.5",
+    "geopandas>=1.1.4",
+    "joblib>=1.6.0",
+    "keras>=3.12.4",
+    "lightgbm>=4.7.0",
+    "opencv-python>=5.1.0.95",
+    "path>=17.1.1",
+    "rasterio>=1.4.4",
+    "streamlit>=1.65.0",
+    "tensorflow>=2.21.0",
+]
